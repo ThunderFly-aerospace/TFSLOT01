@@ -1,1 +1,7 @@
 CAD/slicing/*.ini
+
+# Outputs of processor3D
+/CAD/3mf/
+/CAD/json/
+/CAD/gcode/
+/Manufacturing/
