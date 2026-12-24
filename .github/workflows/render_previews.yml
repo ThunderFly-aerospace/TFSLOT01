@@ -5,64 +5,54 @@ on:
     paths:
       - '**.scad'
       - '**.ini'
+      - '.github/workflows/render_previews.yml'
+      - '.github/actions/**'
+      - 'utils/**'
     branches:
-     - '*'
+      - '*'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
+# Every run commits to its branch, so only the newest one is useful.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: ubuntu-20.04
-    if: ${{ github.actor != 'TFbot'}}
-
-    env:
-      OPENSCAD_BIN: xvfb-run --auto-servernum ~/OpenSCAD.AppImage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
 
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v2
-      with:
-        token: ${{ secrets.GITHUBPAT }}
-        submodules: recursive
-    
-    - name: Checkout repository and set original GitHub token
-      uses: actions/checkout@v2
-      with:
-        token: ${{ github.token }}
-        
-    - name: Install requirements
-      run: |
-        uname -p
-        sudo apt update
-        sudo apt-get install libc-bin python3-setuptools xvfb
-        sudo python3 -m pip install --upgrade pip
-        sudo python3 -m pip install stlsort
-        sudo python3 -m pip install lxml
-        sudo python3 -m pip install git+https://github.com/ThunderFly-aerospace/yagv
-        sudo python3 -m pip install git+https://${{ secrets.AUTH_USER }}:${{ secrets.GITHUBPAT }}@github.com/ThunderFly-aerospace/processor3D.git
-        wget https://files.openscad.org/OpenSCAD-2021.01-x86_64.AppImage -O ~/OpenSCAD.AppImage
-        chmod +x ~/OpenSCAD.AppImage
-        ~/OpenSCAD.AppImage --version
+      # Uses the default GITHUB_TOKEN, so the final commit does not start other workflows.
+      - name: Checkout repository
+        uses: actions/checkout@v7
 
-    - name: Make
-      run: |
-        cd CAD/src
-        make
-        
-    - name: Upload a PNG Artifact
-      uses: actions/upload-artifact@v2.2.2
-      with:
-        name: 'render_png'
-        path: './**/*.png'
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1 libegl1 libopengl0
 
-    - name: Upload a STL Artifact
-      uses: actions/upload-artifact@v2.2.2
-      with:
-        name: 'render_stl'
-        path: './**/*.stl'
-        
-    - name: publish to git        
-      uses: stefanzweifel/git-auto-commit-action@v4
-      with:
-        commit_message: Automatic commit from workflow
-        
+      - name: Set up CAD tools
+        uses: ./.github/actions/setup
+        with:
+          token: ${{ secrets.PAT }}
+
+      # STRICT= makes a failed part fail the job (utils/Makefile ignores errors by default),
+      # -k still builds the other parts, so that the log shows all the failures.
+      - name: Render parts
+        run: make -C CAD/src STRICT= -k OUTPUT_FOLDER=. PROCESSOR3D_PARAM="--force --no_stl --no_3mf --no_gcode"
+
+      - name: Upload PNG artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: render_png
+          path: CAD/png/*.png
+
+      - name: Commit outputs
+        uses: stefanzweifel/git-auto-commit-action@v7
+        with:
+          commit_message: Automatic commit from workflow
+          file_pattern: CAD/png
