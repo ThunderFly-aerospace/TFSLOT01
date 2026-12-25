@@ -49,7 +49,6 @@ rail_x = 4.5;
 rail_h = rail_x/2-0.1;
 bolt_size = 3;
 bolt_len = 10;
-bolt_z = 15 - head_height(bolt_size); // top of cap - head_height
 
 module pipes()
 {
@@ -136,8 +135,7 @@ translate([0, -width/2, 0]) rotate([-90, 0, 0]) difference(){
                 union(){
                     translate([0, -distance/2, 0])
                         cube([length, distance, width]);
-                    translate()
-                        cube([3, distance-3, width]);
+                    cube([3, distance-3, width]);
                 }
             }
 
